@@ -15,7 +15,7 @@
 #include "vector3d.hpp"
 #include "matrix_2x2.hpp"
 #include "matrix_3x3.hpp"
-#include "square.hpp"
+#include "shape.hpp"
 #include "canvas.hpp"
 #include "print.hpp"
 

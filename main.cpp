@@ -1,6 +1,6 @@
 #include <SDL.h>
 #include "linalg/canvas.hpp"
-#include "linalg/square.hpp"
+#include "linalg/shape.hpp"
 
 int main()
 {

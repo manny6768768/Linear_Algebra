@@ -6,8 +6,9 @@
 
 #include "graphics.hpp"
 #include "vector2d.hpp"
-#include "square.hpp"
+#include "shape.hpp"
 
+// Makes a buffer of pixels and manually draws pixels to the screen using SDL. This is a simple implementation and can be improved in many ways.
 class Canvas
 {
 public:
@@ -21,30 +22,13 @@ public:
     int get_height() const { return height; }
     void clear() { std::fill(pixels, pixels + (width * height), 0); }
 
-    void initialize()
-    {
-        SDL_Init(SDL_INIT_VIDEO);
-        window = SDL_CreateWindow("Canvas", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, SDL_WINDOW_SHOWN);
-        renderer = SDL_CreateRenderer(window, -1, 0);
-        texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, width, height);
-    }
-
     void draw_pixel(int x, int y)
     {
         if (x < 0 || x >= width || y < 0 || y >= height) return;
         pixels[x + y * width] = 0xFFFFFFFF;
     }
 
-    void render()
-    {
-        SDL_UpdateTexture(texture, NULL, pixels, width * sizeof(int));
-        SDL_RenderClear(renderer);
-        SDL_RenderCopy(renderer, texture, NULL, NULL);
-        SDL_RenderPresent(renderer);
-        clear(); // Clear the pixel buffer after rendering
-    }
-
-    // THIS IS TEMPORARY FOR FUTURE CHANGE TO SHAPE
+    
     void draw_line(int x0, int y0, int x1, int y1)
     {
         int dx = std::abs(x1 - x0), dy = -std::abs(y1 - y0);

@@ -1,5 +1,5 @@
-#ifndef SQUARE_HPP
-#define SQUARE_HPP
+#ifndef SHAPE_HPP
+#define SHAPE_HPP
 
 #include <cmath>
 #include <vector>
@@ -14,13 +14,12 @@ public:
         if (no_corners >= 100) {this->no_corners = 100; no_corners = 100;}
         if (no_corners < 2) {throw std::invalid_argument("Number of corners must be at least 2"); }
         corners.reserve(no_corners);
-        rot_corners.reserve(no_corners);
         reset_corners();
     }
     int get_c_x() const { return c_x; }
     int get_c_y() const { return c_y; }
     double get_radius() const {return radius;}
-    std::vector<Vector2D> get_corners() const { return rot_corners; }
+    std::vector<Vector2D> get_corners() const { return corners; }
     int num_corners() const {return no_corners;}
 
     void rotate(double angle)
@@ -36,7 +35,7 @@ public:
 
         for (int i = 0; i < no_corners; ++i)
         {
-            rot_corners[i] = rot_mat.transform(corners[i]);
+            corners[i] = rot_mat.transform(corners[i]);
         }
     }
 
@@ -44,17 +43,12 @@ public:
     {
         for (int i = 0; i < no_corners; ++i)
         {
-            rot_corners[i] = m.transform(corners[i]);
+            corners[i] = m.transform(corners[i]);
         }
     }
-
-    void perm_apply_transform(Matrix_2x2 m)
-    {
-        for (int i = 0; i < no_corners; ++i)
-        {
-            corners[i] = m.transform(corners[i]);
-            rot_corners[i] = corners[i];
-        }
+    
+    void set_corner(int index, Vector2D new_corner){
+        corners[index] = new_corner;
     }
 
     void reset_corners(){        
@@ -70,7 +64,6 @@ public:
             );
 
             corners.push_back(corner);
-            rot_corners.push_back(corner);
             ang += ang_bet;
         }
     }
@@ -81,7 +74,7 @@ private:
     const int radius;
     int no_corners;
     std::vector<Vector2D> corners;
-    std::vector<Vector2D> rot_corners;
 };
+
 
 #endif // SQUARE_HPP
