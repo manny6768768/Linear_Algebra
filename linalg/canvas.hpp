@@ -4,10 +4,8 @@
 #include <algorithm>
 #include <cmath>
 
-#include "graphics.hpp"
 #include "vector2d.hpp"
 #include "shape.hpp"
-#include "screen.hpp"
 
 // Makes a buffer of pixels and manually draws pixels to the screen using SDL. This is a simple implementation and can be improved in many ways.
 class Canvas
@@ -19,15 +17,9 @@ public:
         clear();
     }
 
-    void update()
-    {
-        screen.render(pixels);
-        screen.poll_events();
-        clear();
-    }
-
     int get_width() const { return width; }
     int get_height() const { return height; }
+    int *get_pixels() { return pixels; }
     void clear() { std::fill(pixels, pixels + (width * height), 0); }
 
     void draw_pixel(int x, int y)
@@ -90,7 +82,6 @@ private:
     int width;
     int height;
     int *pixels;
-    Screen screen{width, height, L"CanvasWindow"};
 };
 
 #endif // CANVAS_HPP

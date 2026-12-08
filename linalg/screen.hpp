@@ -15,18 +15,17 @@ class Screen
 
             RegisterClassW(&wc);
 
-            hwnd = CreateWindowExW(
-                0,
-                CLASS_NAME,
-                L"Graphics Library",
-                WS_OVERLAPPEDWINDOW,
-                CW_USEDEFAULT, CW_USEDEFAULT,
-                width, height,
-                nullptr,
-                nullptr,
-                wc.hInstance,
-                this
-            );
+        const DWORD style = WS_OVERLAPPEDWINDOW & ~(WS_THICKFRAME | WS_MAXIMIZEBOX);
+
+        RECT r = { 0, 0, width, height };
+        AdjustWindowRect(&r, style, FALSE);      // same style in both calls
+
+        hwnd = CreateWindowExW(0, CLASS_NAME, L"Graphics Library", style,
+                            CW_USEDEFAULT, CW_USEDEFAULT,
+                            r.right - r.left, r.bottom - r.top,
+                            nullptr, nullptr, wc.hInstance, this);
+
+            
 
         if (hwnd == NULL)
         {
@@ -36,7 +35,10 @@ class Screen
 
             ShowWindow(hwnd, SW_SHOW);
         }
-
+    ~Screen()
+    {
+        DestroyWindow(hwnd);
+    }
     bool poll_events()
     {
         MSG msg = {};
@@ -55,6 +57,7 @@ class Screen
     void render(int* c){
         canvas = c;
         InvalidateRect(hwnd, NULL, FALSE);
+        UpdateWindow(hwnd); 
     }
 
 
@@ -65,7 +68,7 @@ class Screen
         int width;
         int height;
         const wchar_t* CLASS_NAME;
-        int* canvas = new int[width * height];
+        int* canvas = nullptr;
 
     static LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
         {
@@ -82,6 +85,9 @@ class Screen
                     Screen* self = reinterpret_cast<Screen*>(
                         GetWindowLongPtrW(hwnd, GWLP_USERDATA)
                     );
+                    if (!self || !self->canvas) {
+                        return DefWindowProcW(hwnd, uMsg, wParam, lParam);
+                    }
                     HDC hdc = BeginPaint(hwnd, &ps);
 
                     // Render the canvas
@@ -94,15 +100,13 @@ class Screen
                     bmi.bmiHeader.biBitCount = 32;
                     bmi.bmiHeader.biCompression = BI_RGB;
 
-                    StretchDIBits(
-                        hdc,
-                        0, 0, self->width, self->height,
-                        0, 0, self->width, self->height,
-                        self->canvas,
-                        &bmi,
-                        DIB_RGB_COLORS,
-                        SRCCOPY
-                    );
+                    RECT cr;
+                    GetClientRect(hwnd, &cr);
+
+                    StretchDIBits(hdc,
+                        0, 0, cr.right, cr.bottom,          // fill whatever the client area is
+                        0, 0, self->width, self->height,    // from your 800x600 buffer
+                        self->canvas, &bmi, DIB_RGB_COLORS, SRCCOPY);
 
                     EndPaint(hwnd, &ps);
                     return 0;

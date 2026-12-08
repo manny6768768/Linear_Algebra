@@ -1,18 +1,16 @@
 #include <chrono>
 #include <thread>
 
-#include "linalg/screen.hpp"
-#include "linalg/canvas.hpp"
-#include "linalg/shape.hpp"
+#include "linalg/graphics.hpp"
 
 int main()
 {
     Canvas canvas(800, 600);
-    bool running = true;
+    Screen screen(canvas.get_width(), canvas.get_height(), L"Graphics Library");
     double theita = 0.0;
     auto next = std::chrono::steady_clock::now();
 
-    while (running)
+    while (screen.poll_events())
     {
         for (int i = -10; i < 10; i++){
             Shape circle(Vector2D(i*5, 0), 60.0, 100);
@@ -20,9 +18,9 @@ int main()
             canvas.draw_shape(circle);
         }
         theita +=0.05;
-        
 
-        canvas.update();
+        screen.render(canvas.get_pixels());
+        canvas.clear();
 
         next += std::chrono::milliseconds(16);
         std::this_thread::sleep_until(next);
