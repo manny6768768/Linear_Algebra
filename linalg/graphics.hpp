@@ -5,7 +5,6 @@
 // header instead of pulling in SDL directly.
 // SDL must come first: the headers below include this file back, and the guard
 // above makes that a no-op, so SDL has to be visible before they are pulled in.
-#include <SDL.h>
 
 #include <iostream>
 #include <stdexcept>
@@ -18,5 +17,6 @@
 #include "shape.hpp"
 #include "canvas.hpp"
 #include "print.hpp"
+#include "screen.hpp"
 
 #endif // GRAPHICS_HPP

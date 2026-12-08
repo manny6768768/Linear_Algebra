@@ -1,74 +1,127 @@
 #ifndef SCREEN_HPP
 #define SCREEN_HPP
 #include <windows.h>
+#include <stdexcept>
 
-class Screen{};
-
-
-LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+// The screen class works as a handlerfor the canvas the user does not need to use this class directly, it is used by the canvas class to render the pixels to the screen.
+class Screen
 {
-    switch (uMsg)
+    public:
+        Screen(int width, int height, const wchar_t* className) : width(width), height(height), CLASS_NAME(className) {
+            // Register the window class.
+            wc.lpfnWndProc   = WindowProc;
+            wc.hInstance     = GetModuleHandle(NULL);
+            wc.lpszClassName = CLASS_NAME;
+
+            RegisterClassW(&wc);
+
+            hwnd = CreateWindowExW(
+                0,
+                CLASS_NAME,
+                L"Graphics Library",
+                WS_OVERLAPPEDWINDOW,
+                CW_USEDEFAULT, CW_USEDEFAULT,
+                width, height,
+                nullptr,
+                nullptr,
+                wc.hInstance,
+                this
+            );
+
+        if (hwnd == NULL)
+        {
+                throw std::runtime_error("Failed to create window");
+            }
+        
+
+            ShowWindow(hwnd, SW_SHOW);
+        }
+
+    bool poll_events()
     {
-    case WM_DESTROY:
-        PostQuitMessage(0);
-        return 0;
-        break;
-    }
-    return DefWindowProc(hwnd, uMsg, wParam, lParam);
-}
+        MSG msg = {};
 
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE))
+        {
+            if (msg.message == WM_QUIT)
+                return false;
 
-// Register the window class.
-int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine, int nCmdShow){
-    // Register the window class.
-    const wchar_t CLASS_NAME[]  = L"Sample Window Class";
-
-    WNDCLASSW wc = { };
-
-    wc.lpfnWndProc   = WindowProc;
-    wc.hInstance     = hInstance;
-    wc.lpszClassName = CLASS_NAME;
-
-    RegisterClassW(&wc);
-
-    // Create the window.
-
-    HWND hwnd = CreateWindowExW(
-        1,                              // Optional window styles.
-        CLASS_NAME,                     // Window class
-        L"Learn to Program Windows",    // Window text
-        WS_OVERLAPPEDWINDOW,            // Window style
-
-        // Size and position
-        CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT,
-
-        NULL,       // Parent window    
-        NULL,       // Menu
-        hInstance,  // Instance handle
-        NULL        // Additional application data
-        );
-
-    if (hwnd == NULL)
-    {
-        return 0;
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        return TRUE;
     }
 
-    ShowWindow(hwnd, nCmdShow);
-    MSG msg = { };
-    while (GetMessage(&msg, NULL, 0, 0) > 0)
-    {
-        TranslateMessage(&msg);
-        DispatchMessage(&msg);
+    void render(int* c){
+        canvas = c;
+        InvalidateRect(hwnd, NULL, FALSE);
     }
-    return 0;
-}
 
 
-int render (int* canvas, int n){
-    for (int i = 0; i < n; i++){
-        // Render pixel canvas[i] to the window
-    }
-    return 0;
-}
+            
+    private:
+        WNDCLASSW wc = { };
+        HWND hwnd = NULL;
+        int width;
+        int height;
+        const wchar_t* CLASS_NAME;
+        int* canvas = new int[width * height];
+
+    static LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+        {
+            switch (uMsg)
+            {
+            case WM_DESTROY:{
+                PostQuitMessage(0);
+                return 0;
+                break;
+            }
+            case WM_PAINT:
+                {
+                    PAINTSTRUCT ps;
+                    Screen* self = reinterpret_cast<Screen*>(
+                        GetWindowLongPtrW(hwnd, GWLP_USERDATA)
+                    );
+                    HDC hdc = BeginPaint(hwnd, &ps);
+
+                    // Render the canvas
+                    BITMAPINFO bmi = {};
+
+                    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+                    bmi.bmiHeader.biWidth = self->width;
+                    bmi.bmiHeader.biHeight = -self->height;
+                    bmi.bmiHeader.biPlanes = 1;
+                    bmi.bmiHeader.biBitCount = 32;
+                    bmi.bmiHeader.biCompression = BI_RGB;
+
+                    StretchDIBits(
+                        hdc,
+                        0, 0, self->width, self->height,
+                        0, 0, self->width, self->height,
+                        self->canvas,
+                        &bmi,
+                        DIB_RGB_COLORS,
+                        SRCCOPY
+                    );
+
+                    EndPaint(hwnd, &ps);
+                    return 0;
+                }
+            case WM_NCCREATE:
+                {
+                    CREATESTRUCTW* cs =
+                        reinterpret_cast<CREATESTRUCTW*>(lParam);
+
+                    Screen* self = static_cast<Screen*>(cs->lpCreateParams);
+
+                    SetWindowLongPtrW(hwnd, GWLP_USERDATA,
+                                    reinterpret_cast<LONG_PTR>(self));
+                    return TRUE;
+                }
+            }    
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam);
+        }
+
+};
 
 #endif // SCREEN_HPP

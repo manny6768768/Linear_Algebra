@@ -7,6 +7,7 @@
 #include "graphics.hpp"
 #include "vector2d.hpp"
 #include "shape.hpp"
+#include "screen.hpp"
 
 // Makes a buffer of pixels and manually draws pixels to the screen using SDL. This is a simple implementation and can be improved in many ways.
 class Canvas
@@ -15,6 +16,13 @@ public:
     Canvas(int width, int height) : width(width), height(height)
     {
         pixels = new int[width * height];
+        clear();
+    }
+
+    void update()
+    {
+        screen.render(pixels);
+        screen.poll_events();
         clear();
     }
 
@@ -75,18 +83,6 @@ public:
 
     ~Canvas()
     {
-        if (texture) {
-            SDL_DestroyTexture(texture);
-        }
-
-        if (renderer) {
-            SDL_DestroyRenderer(renderer);
-        }
-
-        if (window) {
-            SDL_DestroyWindow(window);
-        }
-
         delete[] pixels;
     }
 
@@ -94,9 +90,7 @@ private:
     int width;
     int height;
     int *pixels;
-    SDL_Window *window = nullptr;
-    SDL_Renderer *renderer = nullptr;
-    SDL_Texture *texture = nullptr;
+    Screen screen{width, height, L"CanvasWindow"};
 };
 
 #endif // CANVAS_HPP
