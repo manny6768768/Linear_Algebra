@@ -59,7 +59,7 @@ public:
 
     void draw_shape(Shape &s, bool fill = false)
     {
-        std::vector<Vector2D>c = s.get_corners();
+        const std::vector<Vector2D> &c = s.get_corners();
         int corns = s.num_corners();
         if (fill) {
             for (int y = 0; y < height; ++y) {

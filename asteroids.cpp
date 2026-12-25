@@ -19,14 +19,16 @@ static const double WX  = 400.0;      // world half-width  (800 px at scale 1)
 static const double WY  = 300.0;      // world half-height (600 px)
 static const double TAU = 6.283185307179586;
 
-static const int MAX_CORNERS = 13;
-
 // ---------------------------------------------------------------- entities --
+// A Rock owns its Shape. The craggy outline is baked into the shape's
+// reference corners once, at spawn; after that the rock only ever calls
+// change_position and rotate, so no trigonometry runs per frame.
 struct Rock {
-    double x, y, vx, vy, ang, spin, radius;
-    int    corners;
-    double jit[MAX_CORNERS];          // per-vertex radius multiplier
+    double x, y, vx, vy, spin, radius;
     bool   alive;
+    Shape  shape;
+    Rock(const Shape &s)
+        : x(0), y(0), vx(0), vy(0), spin(0), radius(0), alive(false), shape(s) {}
 };
 struct Bullet { double x, y, vx, vy; int life; bool alive; };
 struct Ship   { double x, y, vx, vy, ang; int lives, invuln; bool dead; };
@@ -53,17 +55,26 @@ static void wrap(double &x, double &y)
 
 static void spawn_rock(double x, double y, double radius)
 {
-    Rock r;
+    int corners = 8 + (rand() % 5);               // 8..12
+    Shape s(Vector2D(x, y), radius, corners, 0xFF9AA7C7, 0xFF1C2238);
+
+    // Carve the outline into the reference, centre-relative and once only.
+    // set_corner writes the reference, so this survives every later rotate().
+    double a0 = frand(0.0, TAU);
+    for (int k = 0; k < corners; ++k) {
+        double t  = TAU * k / corners + a0;
+        double rr = radius * frand(0.68, 1.26);   // per-vertex radius multiplier
+        s.set_corner(k, Vector2D(std::cos(t) * rr, std::sin(t) * rr));
+    }
+
+    Rock r(s);
     r.x = x; r.y = y;
     double a = frand(0.0, TAU);
     double sp = frand(0.6, 2.4) * (40.0 / (radius + 10.0));
     r.vx = std::cos(a) * sp;
     r.vy = std::sin(a) * sp;
-    r.ang = frand(0.0, TAU);
-    r.spin = frand(-0.03, 0.03);
+    r.spin = frand(-1.7, 1.7);                    // degrees per frame; rotate() takes degrees
     r.radius = radius;
-    r.corners = 8 + (rand() % 5);                 // 8..12
-    for (int i = 0; i < r.corners; ++i) r.jit[i] = frand(0.68, 1.26);
     r.alive = true;
 
     for (size_t i = 0; i < rocks.size(); ++i)     // reuse a dead slot
@@ -163,8 +174,9 @@ static void update(bool left, bool right, bool thrust, bool shooting)
         if (!rocks[i].alive) continue;
         rocks[i].x += rocks[i].vx;
         rocks[i].y += rocks[i].vy;
-        rocks[i].ang += rocks[i].spin;
         wrap(rocks[i].x, rocks[i].y);
+        rocks[i].shape.rotate(rocks[i].spin);                       // accumulates
+        rocks[i].shape.change_position(rocks[i].x, rocks[i].y);
     }
 
     for (size_t b = 0; b < bullets.size(); ++b) {
@@ -221,16 +233,22 @@ static void draw_number(Canvas &c, int x, int y, int w, int h, int gap, int n, i
 }
 
 // ------------------------------------------------------------------ drawing --
-static void draw_ship(Canvas &canvas, double x, double y, double ang,
-                      double r, int outline, int fill)
+// A dart. The constructor already gives a regular triangle with corner 0 at
+// the top, so stretching that one corner is the entire shape.
+static Shape make_dart(double r, int outline, int fill)
 {
     Shape s(Vector2D(0.0, 0.0), r, 3, outline, fill);
-    s.set_corner(0, Vector2D(x + std::cos(ang)         * r,
-                             y + std::sin(ang)         * r));
-    s.set_corner(1, Vector2D(x + std::cos(ang + 2.5)   * r * 0.95,
-                             y + std::sin(ang + 2.5)   * r * 0.95));
-    s.set_corner(2, Vector2D(x + std::cos(ang - 2.5)   * r * 0.95,
-                             y + std::sin(ang - 2.5)   * r * 0.95));
+    s.set_corner(0, Vector2D(0.0, r * 1.55));        // pull the nose out
+    return s;
+}
+
+// A temporary rotation is taken from the rest pose, so passing the heading
+// every frame simply points the dart there - no reset, no stored angle. The
+// rest nose points up, hence the 90 degrees taken off.
+static void draw_dart(Canvas &canvas, Shape &s, double x, double y, double ang)
+{
+    s.rotate(ang * (180.0 / 3.14159265358979324) - 90.0, false);
+    s.change_position(x, y);
     canvas.draw_shape(s, true);
 }
 
@@ -239,7 +257,14 @@ int main()
     srand((unsigned)std::time(0));
 
     Canvas canvas(800, 600, 0xFF08080E);
-    Screen screen(canvas.get_width(), canvas.get_height(), L"Asteroids");
+    Screen screen(canvas.get_width(), canvas.get_height(), L"Asteroids Showcase");
+    screen.title(L"GRAPHICS V0.1.0: Asteroids Showcase");
+
+    // Three darts, each built once: the ship, its thrust flame, and the little
+    // icon used for the remaining-lives row. Each remembers its own heading.
+    Shape  ship_body  = make_dart(14.0, 0xFFE8F2FF, 0xFF27406B);
+    Shape  ship_flame = make_dart( 7.0, 0xFFFF9340, 0xFFFF5B1E);
+    Shape  life_icon  = make_dart(10.0, 0xFF8FA0C0, 0xFF1C2238);
 
     bool keys[256] = { false };
     reset_game();
@@ -272,19 +297,9 @@ int main()
         Viewport &vp = canvas.get_viewport();
         vp.set_camera(std::sin(frame * 1.7) * shake, std::cos(frame * 2.3) * shake);
 
-        // rocks
-        for (size_t i = 0; i < rocks.size(); ++i) {
-            if (!rocks[i].alive) continue;
-            const Rock &r = rocks[i];
-            Shape rock(Vector2D(0.0, 0.0), r.radius, r.corners, 0xFF9AA7C7, 0xFF1C2238);
-            for (int k = 0; k < r.corners; ++k) {
-                double t = TAU * k / r.corners + r.ang;
-                double rr = r.radius * r.jit[k];
-                rock.set_corner(k, Vector2D(r.x + std::cos(t) * rr,
-                                            r.y + std::sin(t) * rr));
-            }
-            canvas.draw_shape(rock, true);
-        }
+        // rocks - position and spin already live in the Shape
+        for (size_t i = 0; i < rocks.size(); ++i)
+            if (rocks[i].alive) canvas.draw_shape(rocks[i].shape, true);
 
         // bullets, as short streaks along their own velocity
         for (size_t i = 0; i < bullets.size(); ++i) {
@@ -300,17 +315,20 @@ int main()
         // ship, blinking while it has spawn protection
         if (!game_over && (ship.invuln == 0 || (frame / 4) % 2 == 0)) {
             if (keys[VK_UP] || keys['W'])          // thrust flame
-                draw_ship(canvas, ship.x - std::cos(ship.ang) * 11.0,
-                                  ship.y - std::sin(ship.ang) * 11.0,
-                                  ship.ang + 3.14159265, 7.0, 0xFFFF9340, 0xFFFF5B1E);
-            draw_ship(canvas, ship.x, ship.y, ship.ang, 14.0, 0xFFE8F2FF, 0xFF27406B);
+                draw_dart(canvas, ship_flame,
+                          ship.x - std::cos(ship.ang) * 11.0,
+                          ship.y - std::sin(ship.ang) * 11.0,
+                          ship.ang + 3.14159265358979324);
+            draw_dart(canvas, ship_body, ship.x, ship.y, ship.ang);
         }
 
         // HUD, in pixel space so the camera shake does not move it
         draw_number(canvas, 16, 14, 12, 22, 7, score, 0xFFE8F2FF);
         for (int i = 0; i < ship.lives; ++i) {
-            double lx = -WX + 28.0 + i * 26.0;
-            draw_ship(canvas, lx, WY - 34.0, TAU * 0.25, 10.0, 0xFF8FA0C0, 0xFF1C2238);
+            // All of these point straight up, so the dart is turned once and
+            // then only moved along the row.
+            draw_dart(canvas, life_icon,
+                      -WX + 28.0 + i * 26.0, WY - 34.0, TAU * 0.25);
         }
         if (game_over)
             draw_number(canvas, 800 / 2 - 60, 600 / 2 - 20, 26, 44, 12, score, 0xFFFF7A5B);

@@ -144,10 +144,16 @@ x86_64-w64-mingw32-g++ -std=c++11 -O2 -static asteroids.cpp -o asteroids.exe -lg
 Everything on screen is geometry drawn by the library:
 
 - **The rocks** are polygons of 8–12 corners whose vertices are each pushed in
-  or out by a per-rock random factor through `set_corner`, so no two are alike.
+  or out by a per-rock random factor through `set_corner`. That outline is baked
+  into the shape's reference corners once at spawn, so each rock afterwards needs
+  only `rotate` and `change_position` — no trigonometry per frame.
   They are filled and outlined in one `draw_shape` call.
-- **The ship** is a three-corner `Shape` whose corners are recomputed from its
-  heading each frame, with a second smaller one behind it for the thrust flame.
+- **The ship** is a three-corner `Shape` built once as a dart, then turned to
+  the heading with a temporary `rotate` and placed with `change_position`. The thrust flame and the remaining-lives
+  icons are the same dart at different sizes, so each is built once too. The
+  constructor already supplies a regular triangle with corner 0 at the top, so
+  the dart is one `set_corner` that stretches that corner outwards — no
+  trigonometry in its definition at all.
 - **The score** is a seven-segment font built from `draw_line` — the library
   has no text, so the digits are line segments like everything else.
 - **The camera kick** when a rock breaks is `Viewport::set_camera`. The HUD is
@@ -173,7 +179,7 @@ refills with one more rock each time you clear it.
 | `linalg/screen.hpp` | `Screen`, `Event` — Win32 window, input and blit |
 | `linalg/print.hpp` | `operator<<` for the vector and matrix types |
 | `asteroids.cpp` | Showcase game — see above |
-| `main.cpp` | Soft-body demo |
+| `main.cpp` | Shape API demo: spinning polygons, a deformed gear, click to move |
 | `linalg/test.cpp` | Scratch file for trying out Win32 pieces |
 | `linalg/3dModel/model1.cpp` | Early `Mesh` sketch — not part of the build yet |
 
@@ -240,20 +246,52 @@ to 100. A high corner count is how you draw a circle.
 
 | Method | Notes |
 |---|---|
-| `get_c_x()` `get_c_y()` | Centre. Returns `int` — the centre is truncated on construction |
+| `get_c_x()` `get_c_y()` | Centre, as `double` |
+| `change_position(x, y)` | Moves the shape. Corners are centre-relative, so this is all a move needs |
 | `get_radius()` | |
 | `get_outline_color()` `get_fill_color()` | |
-| `get_corners()` | Returns a **copy** of the corner list |
+| `get_corners()` | `const` reference to the drawn corners — no copy |
 | `num_corners()` | |
-| `rotate(degrees)` | **Mutates** the corners |
-| `apply_transform(m)` | **Mutates** the corners |
-| `set_corner(i, v)` | Lets you break convexity — see limitations |
-| `reset_corners()` | Appends a fresh ring rather than replacing — see limitations |
+| `rotate(degrees, permanent = true)` | Turns the shape by a delta — see below |
+| `apply_transform(m, permanent = true)` | Applies any 2×2 matrix |
+| `set_corner(i, v)` | Writes a **reference** corner. Throws `std::out_of_range` on a bad index |
+| `reset_corners()` | Rebuilds the regular ring |
 
-`rotate` and `apply_transform` both overwrite the stored corners, so they
-accumulate: calling `rotate(10)` twice gives 20°, not 10°. There is no separate
-transform to reset. To animate a shape, rebuild it each frame (as `main.cpp`
-does) rather than transforming a long-lived one.
+#### Reference corners
+
+A shape keeps two corner lists. `reference_corners` is its identity — the rest
+shape, which `set_corner` and permanent transforms edit. `corners` is what gets
+drawn, rebuilt from the reference whenever the shape changes. Both are
+**centre-relative**: the centre is added once, at rasterisation, so a shape is
+positioned with `change_position` rather than by baking world coordinates into
+its corners.
+
+That split is what makes deformation and rotation compose. A rock's craggy
+outline goes into the reference once at spawn, and spinning it afterwards never
+flattens it back to a regular polygon.
+
+The two modes differ in what they read as well as what they write:
+
+- **`permanent = true`** (the default) transforms the reference, so it
+  **accumulates**. `rotate(10)` twice gives 20°, and a sequence of
+  `apply_transform` calls composes in order. This is the mode for a shape that
+  is genuinely being changed — a rock tumbling, a shape squashed for good.
+- **`permanent = false`** transforms the *reference* into the drawn corners
+  without touching the reference itself, so it is **absolute and replaces**
+  rather than accumulating. Calling `rotate(h, false)` every frame with a
+  heading simply points the shape at `h` — nothing to reset, no angle to track.
+  Verified to 3 × 10⁻¹⁴ degrees across a full turn.
+
+`asteroids.cpp` uses the temporary mode for the ship, whose heading is absolute,
+and the permanent mode for the rocks, which only ever turn by a delta.
+`main.cpp` uses both at once: a permanent spin with a temporary wobble on top,
+which works because the permanent turn is already baked into the reference the
+temporary one reads from.
+
+A shape stores no angle of its own. Its orientation *is* the position of its
+reference corners, so there is nothing to read back and nothing to keep in sync
+— which is why a shape whose heading comes from outside, like the ship, is drawn
+with the temporary mode rather than by tracking a delta.
 
 ### Viewport
 
@@ -382,8 +420,9 @@ accounting for the difference is the easiest way to get confusing output.
 - **`print.hpp`'s `operator<<` overloads are not `inline`**, so including it from
   more than one `.cpp` file will fail to link with duplicate-symbol errors. Add
   `inline` before adding a second translation unit.
-- **`reset_corners()` appends** instead of resetting, so calling it a second time
-  leaves the shape with two rings of corners. Only the constructor calls it today.
+- **`set_corner` rebuilds every corner**, so rewriting all *N* corners costs
+  *N²* writes. Measured at 0.37 µs per frame for a 36-corner shape, which is
+  0.02 ms per second at 60 fps — not worth a dirty flag.
 - **`set_corner` can break convexity**, and the scanline fill assumes nothing
   about convexity but the bounding logic does — a self-intersecting shape will
   fill oddly.

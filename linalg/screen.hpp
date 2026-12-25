@@ -116,6 +116,10 @@ class Screen
             return false;
         }
 
+        void title(const wchar_t* title){
+            SetWindowTextW(hwnd, title);
+        }
+
         void render(int* c){
             canvas = c;
             InvalidateRect(hwnd, NULL, FALSE);
