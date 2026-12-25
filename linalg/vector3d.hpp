@@ -16,6 +16,8 @@ public:
     double get_y() const { return y; }
     double get_z() const { return z; }
     double get_length() const { return std::sqrt(x * x + y * y + z * z); }
+    Vector3D cross_prod(Vector3D V) const {return Vector3D(y * V.z - z * V.y, z * V.x - x * V.z, x * V.y - y * V.x);}
+
     double get_angle_with(Vector3D v) { return std::acos(this->dot(v) / (this->get_length() * v.get_length())) * (180 / std::acos(-1.0)); }
 
     Vector3D add_vect(Vector3D v)

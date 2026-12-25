@@ -15,6 +15,7 @@
 #include "matrix_2x2.hpp"
 #include "matrix_3x3.hpp"
 #include "shape.hpp"
+#include "viewport.hpp"
 #include "canvas.hpp"
 #include "print.hpp"
 #include "screen.hpp"

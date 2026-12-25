@@ -10,12 +10,14 @@
 class Shape
 {
 public:
-    Shape(Vector2D center, double radius, int no_corners) : c_x(center.get_x()), c_y(center.get_y()), radius(radius) , no_corners(no_corners){
+    Shape(Vector2D center, double radius, int no_corners, int outline_color = 0xFFFFFFFF, int fill_color = 0xFFFFFFFF) : c_x(center.get_x()), c_y(center.get_y()), radius(radius) , no_corners(no_corners), fill_color(fill_color), outline_color(outline_color){
         if (no_corners >= 100) {this->no_corners = 100; no_corners = 100;}
         if (no_corners < 2) {throw std::invalid_argument("Number of corners must be at least 2"); }
         corners.reserve(no_corners);
         reset_corners();
     }
+    int get_fill_color() const { return fill_color; }
+    int get_outline_color() const { return outline_color; }
     int get_c_x() const { return c_x; }
     int get_c_y() const { return c_y; }
     double get_radius() const {return radius;}
@@ -48,6 +50,9 @@ public:
     }
     
     void set_corner(int index, Vector2D new_corner){
+        if (index < 0 || index >= no_corners) {
+            throw std::out_of_range("Corner index out of range");
+        }
         corners[index] = new_corner;
     }
 
@@ -73,7 +78,10 @@ private:
     const int c_y;
     const int radius;
     int no_corners;
+    const int fill_color;
+    const int outline_color;
     std::vector<Vector2D> corners;
+    
 };
 
 
